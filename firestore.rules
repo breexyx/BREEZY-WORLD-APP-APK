@@ -1,0 +1,262 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net — deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          'email' in request.auth.token &&
+          request.auth.token.email == 'aissa25cheddad@gmail.com' &&
+          'email_verified' in request.auth.token &&
+          request.auth.token.email_verified == true
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validators ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.username is string && data.username.size() >= 2 && data.username.size() <= 30 &&
+        data.role is string && data.role in ['USER', 'ADMIN'] &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 50)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 200)) &&
+        (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 600)) &&
+        (!('avatarPreset' in data) || (data.avatarPreset is string && data.avatarPreset in ['neon', 'arcade', 'city', 'studio', 'custom'])) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPublicProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.username is string && data.username.size() >= 2 && data.username.size() <= 30 &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 50)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 200)) &&
+        (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 600)) &&
+        (!('avatarPreset' in data) || (data.avatarPreset is string && data.avatarPreset in ['neon', 'arcade', 'city', 'studio', 'custom'])) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVideoEdit(data) {
+      return data.creatorId is string && data.creatorId.size() >= 1 && data.creatorId.size() <= 128 &&
+        data.creatorUsername is string && data.creatorUsername.size() >= 2 && data.creatorUsername.size() <= 30 &&
+        (!('creatorAvatarPreset' in data) || (data.creatorAvatarPreset is string && data.creatorAvatarPreset in ['neon', 'arcade', 'city', 'studio', 'custom'])) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+        data.category is string && data.category in ['STREET', 'CYBERPUNK', 'GLITCH', 'ARCADE', 'CINEMATIC', 'FREESTYLE'] &&
+        data.videoSourceType is string && data.videoSourceType in ['LOCAL', 'REMOTE_URL'] &&
+        data.videoUri is string && data.videoUri.size() >= 1 && data.videoUri.size() <= 800 &&
+        (!('thumbnailUri' in data) || (data.thumbnailUri is string && data.thumbnailUri.size() <= 800)) &&
+        data.thumbnailPreset is string && data.thumbnailPreset in ['neon', 'arcade', 'city', 'studio'] &&
+        (!('durationLabel' in data) || (data.durationLabel is string && data.durationLabel.size() <= 16)) &&
+        data.status is string && data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        (!('moderationNote' in data) || (data.moderationNote is string && data.moderationNote.size() <= 240)) &&
+        (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128)) &&
+        data.likesCount is int && data.likesCount >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVideoLike(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    // --- Collection: /admins/{userId} ---
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list, write: if false;
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().keys().hasAll(['userId', 'username', 'role', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'username', 'displayName', 'bio', 'avatarUrl', 'avatarPreset', 'role', 'createdAt', 'updatedAt']) &&
+        incoming().userId == request.auth.uid &&
+        ((isAdmin() && incoming().role in ['USER', 'ADMIN']) || (!isAdmin() && incoming().role == 'USER')) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().role == existing().role &&
+        isOwner(userId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'bio', 'avatarUrl', 'avatarPreset', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // --- Collection: /publicProfiles/{userId} ---
+    // Intentionally public, non-sensitive creator card metadata (no email, no role).
+    match /publicProfiles/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if true;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().keys().hasAll(['userId', 'username', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'username', 'displayName', 'bio', 'avatarUrl', 'avatarPreset', 'updatedAt']) &&
+        incoming().userId == request.auth.uid &&
+        isValidPublicProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().keys().hasOnly(['userId', 'username', 'displayName', 'bio', 'avatarUrl', 'avatarPreset', 'updatedAt']) &&
+        incoming().userId == existing().userId &&
+        isValidPublicProfile(incoming());
+
+      allow delete: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // --- Collection: /videos/{videoId} ---
+    match /videos/{videoId} {
+      // Public visitors (signed out or in) may view APPROVED edits only.
+      // Creators can view their own pending/rejected edits; admins can view all.
+      allow get: if isValidId(videoId) && (
+        existing().status == 'APPROVED' ||
+        (isSignedIn() && (existing().creatorId == request.auth.uid || isAdmin()))
+      );
+
+      // Query Enforcer: matches client queries:
+      // 1. Public Gallery: .whereEqualTo("status", "APPROVED") (open to all visitors)
+      // 2. My Submissions: .whereEqualTo("creatorId", uid) (signed-in owner)
+      // 3. Admin Vault: unfiltered (isAdmin() verified)
+      allow list: if existing().status == 'APPROVED' ||
+        (isSignedIn() && (existing().creatorId == request.auth.uid || isAdmin()));
+
+      allow create: if isSignedIn() &&
+        isValidId(videoId) &&
+        incoming().keys().hasAll([
+          'creatorId', 'creatorUsername', 'title', 'category',
+          'videoSourceType', 'videoUri', 'thumbnailPreset',
+          'status', 'likesCount', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'creatorId', 'creatorUsername', 'creatorAvatarPreset', 'title',
+          'description', 'category', 'videoSourceType', 'videoUri',
+          'thumbnailUri', 'thumbnailPreset', 'durationLabel',
+          'status', 'moderationNote', 'reviewedBy', 'likesCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().creatorId == request.auth.uid &&
+        incoming().likesCount == 0 &&
+        isValidVideoEdit(incoming()) &&
+        (
+          (isAdmin() && incoming().status in ['PENDING', 'APPROVED']) ||
+          (!isAdmin() && incoming().status == 'PENDING' && !('moderationNote' in incoming()) && !('reviewedBy' in incoming()))
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(videoId) &&
+        isValidVideoEdit(incoming()) &&
+        incoming().creatorId == existing().creatorId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action 1: Admin Moderation / Editorial Review
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'moderationNote', 'reviewedBy', 'title', 'description', 'category', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Creator Edit on non-approved submission (always resets to PENDING)
+          (
+            existing().creatorId == request.auth.uid &&
+            existing().status != 'APPROVED' &&
+            incoming().status == 'PENDING' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'category', 'thumbnailPreset', 'status', 'updatedAt'
+            ])
+          ) ||
+          // Action 3: Atomic Like (+1) paired with creating /likes/{uid}
+          (
+            existing().status == 'APPROVED' &&
+            incoming().likesCount == existing().likesCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+            !exists(/databases/$(database)/documents/videos/$(videoId)/likes/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/videos/$(videoId)/likes/$(request.auth.uid))
+          ) ||
+          // Action 4: Atomic Unlike (-1) paired with deleting /likes/{uid}
+          (
+            existing().status == 'APPROVED' &&
+            existing().likesCount > 0 &&
+            incoming().likesCount == existing().likesCount - 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+            exists(/databases/$(database)/documents/videos/$(videoId)/likes/$(request.auth.uid)) &&
+            !existsAfter(/databases/$(database)/documents/videos/$(videoId)/likes/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(videoId) && (
+        isAdmin() ||
+        (existing().creatorId == request.auth.uid && existing().status != 'APPROVED')
+      );
+
+      // --- Subcollection: /videos/{videoId}/likes/{userId} ---
+      match /likes/{userId} {
+        allow get: if isSignedIn() && isValidId(videoId) && isValidId(userId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(videoId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+          isValidId(videoId) &&
+          isValidId(userId) &&
+          request.auth.uid == userId &&
+          incoming().keys().hasAll(['userId', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'createdAt']) &&
+          isValidVideoLike(incoming(), userId) &&
+          get(/databases/$(database)/documents/videos/$(videoId)).data.status == 'APPROVED' &&
+          getAfter(/databases/$(database)/documents/videos/$(videoId)).data.likesCount ==
+            get(/databases/$(database)/documents/videos/$(videoId)).data.likesCount + 1;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+          isValidId(videoId) &&
+          isValidId(userId) &&
+          request.auth.uid == userId &&
+          getAfter(/databases/$(database)/documents/videos/$(videoId)).data.likesCount ==
+            get(/databases/$(database)/documents/videos/$(videoId)).data.likesCount - 1;
+      }
+    }
+  }
+}

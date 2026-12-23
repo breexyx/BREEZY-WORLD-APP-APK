@@ -1,0 +1,6 @@
+{
+  "name": "Breezy World",
+  "description": "Futuristic street-art and cyberpunk digital universe for creator video edits, live world clocks, and moderated community drops.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

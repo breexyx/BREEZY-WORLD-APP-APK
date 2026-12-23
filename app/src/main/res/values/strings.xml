@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">Breezy World</string>
+    <string name="nav_home">HOME</string>
+    <string name="nav_edits">EDITS</string>
+    <string name="nav_upload">UPLOAD</string>
+    <string name="nav_clock">CLOCK</string>
+    <string name="nav_about">ABOUT</string>
+    <string name="nav_profile">PROFILE</string>
+    <string name="nav_admin">ADMIN</string>
+    <string name="action_enter_world">ENTER WORLD</string>
+    <string name="action_login_register">LOGIN / REGISTER</string>
+    <string name="action_sign_out">LOG OUT</string>
+    <string name="action_save_profile">SAVE PROFILE</string>
+    <string name="action_submit_edit">SUBMIT FOR APPROVAL</string>
+    <string name="action_approve">APPROVE</string>
+    <string name="action_reject">REJECT</string>
+    <string name="action_delete">DELETE</string>
+    <string name="cd_breezy_logo">Breezy World original gothic circular emblem</string>
+    <string name="cd_open_menu">Open navigation portal menu</string>
+    <string name="cd_play_video">Play video edit</string>
+    <string name="cd_close_player">Close video player</string>
+    <string name="cd_like_video">Like video edit</string>
+    <string name="cd_pick_avatar">Select profile picture</string>
+    <string name="cd_pick_video">Select video from device</string>
+    <string name="cd_pick_thumbnail">Select thumbnail image</string>
+    <string name="cd_import_logo">Import original logo PNG from device</string>
+    <string name="welcome_tagline">STREET ART × CYBERPUNK × LUXURY GLITCH</string>
+    <string name="world_clock_subtitle">SYNCHRONIZED LIVE ACROSS 6 GLOBAL HUBS</string>
+</resources>

@@ -1,0 +1,103 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private creator profile stored under /users/{userId} with editable username and avatar metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "username": { "type": "string", "description": "Public creator handle (2..30 chars)." },
+        "displayName": { "type": "string", "description": "Optional creator display name (0..50 chars)." },
+        "bio": { "type": "string", "description": "Optional creator bio (0..200 chars)." },
+        "avatarUrl": { "type": "string", "description": "Optional local persistent file URI or HTTPS avatar URL (0..600 chars)." },
+        "avatarPreset": { "type": "string", "enum": ["neon", "arcade", "city", "studio", "custom"], "description": "Bundled visual avatar preset." },
+        "role": { "type": "string", "enum": ["USER", "ADMIN"], "description": "Server/bootstrap assigned role; non-admins cannot escalate." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "username", "role", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Read-only admin membership marker managed in Firebase console.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled"]
+    },
+    "VideoEdit": {
+      "title": "VideoEdit",
+      "description": "Creator video edit submission requiring admin approval before appearing in the public gallery.",
+      "type": "object",
+      "properties": {
+        "creatorId": { "type": "string", "description": "Submitting user UID." },
+        "creatorUsername": { "type": "string", "description": "Denormalized creator username (2..30 chars)." },
+        "creatorAvatarPreset": { "type": "string", "enum": ["neon", "arcade", "city", "studio", "custom"] },
+        "title": { "type": "string", "description": "Video edit title (2..80 chars)." },
+        "description": { "type": "string", "description": "Optional edit notes/description (0..400 chars)." },
+        "category": { "type": "string", "enum": ["STREET", "CYBERPUNK", "GLITCH", "ARCADE", "CINEMATIC", "FREESTYLE"] },
+        "videoSourceType": { "type": "string", "enum": ["LOCAL", "REMOTE_URL"] },
+        "videoUri": { "type": "string", "description": "Persistent local file URI or HTTPS video URL." },
+        "thumbnailUri": { "type": "string", "description": "Optional local thumbnail file URI or HTTPS URL." },
+        "thumbnailPreset": { "type": "string", "enum": ["neon", "arcade", "city", "studio"] },
+        "durationLabel": { "type": "string", "description": "Optional formatted duration such as 01:24." },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "moderationNote": { "type": "string", "description": "Optional admin review note." },
+        "reviewedBy": { "type": "string", "description": "Optional admin UID who reviewed." },
+        "likesCount": { "type": "integer", "description": "Aggregated likes count >= 0." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["creatorId", "creatorUsername", "title", "category", "videoSourceType", "videoUri", "thumbnailPreset", "status", "likesCount", "createdAt", "updatedAt"]
+    },
+    "PublicCreatorProfile": {
+      "title": "PublicCreatorProfile",
+      "description": "Publicly readable creator showcase profile stored under /publicProfiles/{userId} (no email or privileged role field).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "displayName": { "type": "string" },
+        "bio": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "avatarPreset": { "type": "string", "enum": ["neon", "arcade", "city", "studio", "custom"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "updatedAt"]
+    },
+    "VideoLike": {
+      "title": "VideoLike",
+      "description": "Per-user like record on an approved video.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private creator profile documents scoped strictly to owner and admin."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicCreatorProfile" },
+      "description": "Publicly readable creator profiles with non-sensitive display metadata only."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-only admin authorization markers."
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/VideoEdit" },
+      "description": "Video edit submissions with approval workflow; APPROVED edits are publicly readable by all visitors including signed-out guests."
+    },
+    "/videos/{videoId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/VideoLike" },
+      "description": "Atomic per-user like markers for approved videos."
+    }
+  }
+}
